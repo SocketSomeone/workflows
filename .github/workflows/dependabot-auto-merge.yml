@@ -1,0 +1,41 @@
+name: Dependabot Auto-Merge
+# The caller must grant `contents: write` and `pull-requests: write`.
+# It must also set `needs` to its build job, so that PRs with a failing build are not merged.
+on:
+  workflow_call:
+    inputs:
+      merge-major:
+        description: Merge major updates too
+        type: boolean
+        default: false
+
+jobs:
+  auto-merge:
+    name: Auto-Merge
+    # The actor check skips PRs that someone else has pushed to.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3.1.0
+
+      - name: Approve PR
+        run: gh pr review --approve "$PR_URL"
+
+      - name: Enable auto-merge
+        if: inputs.merge-major || steps.metadata.outputs.update-type != 'version-update:semver-major'
+        # GitHub can reject the merge while it recalculates the PR's status after the approval, so try again.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            gh pr merge --auto --squash "$PR_URL" && exit 0
+            [ "$(gh pr view "$PR_URL" --json state --jq .state)" = "MERGED" ] && exit 0
+            sleep 10
+          done
+          exit 1
