@@ -1,0 +1,21 @@
+name: Triage
+# Runs the shared workflows on this repository, so changes can be tested here before `v1` is moved.
+on:
+  issues:
+    types: [labeled, opened, reopened]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  issue:
+    if: github.event_name == 'issues'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/issue-triage.yml
+
+  pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/pr-triage.yml
