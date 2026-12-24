@@ -29,13 +29,19 @@ jobs:
       - name: Approve PR
         run: gh pr review --approve "$PR_URL"
 
-      - name: Enable auto-merge
+      - name: Merge once GitHub allows it
         if: inputs.merge-major || steps.metadata.outputs.update-type != 'version-update:semver-major'
-        # GitHub can reject the merge while it recalculates the PR's status after the approval, so try again.
+        # Auto-merge alone is not enough: GitHub does not always merge when the CodeQL results arrive last,
+        # and rejects the request while it recalculates the PR's status after the approval.
+        # `gh pr merge --auto` merges the PR itself as soon as nothing blocks it.
         run: |
-          for attempt in 1 2 3 4 5; do
-            gh pr merge --auto --squash "$PR_URL" && exit 0
-            [ "$(gh pr view "$PR_URL" --json state --jq .state)" = "MERGED" ] && exit 0
-            sleep 10
+          for attempt in $(seq 1 40); do
+            gh pr merge --auto --squash "$PR_URL" || true
+            case "$(gh pr view "$PR_URL" --json state --jq .state || true)" in
+              MERGED | CLOSED) exit 0 ;;
+            esac
+            sleep 15
           done
-          exit 1
+
+          echo "Not merged after 10 minutes. Leaving it to auto-merge."
+          [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]
