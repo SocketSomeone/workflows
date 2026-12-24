@@ -1,0 +1,43 @@
+name: Self
+# Runs the shared workflows on this repository, so changes can be tested here before `v1` is moved.
+on:
+  issues:
+    types: [labeled, opened, reopened]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  push:
+    branches: [master]
+
+jobs:
+  issue:
+    if: github.event_name == 'issues'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/issue-triage.yml
+
+  pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/pr-triage.yml
+
+  security:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'edited')
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      pull-requests: write
+      security-events: write
+    uses: ./.github/workflows/security.yml
+    with:
+      codeql-languages: '["actions"]'
+
+  dependabot-auto-merge:
+    if: github.event_name == 'pull_request' && github.event.action != 'edited'
+    needs: security
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/dependabot-auto-merge.yml
